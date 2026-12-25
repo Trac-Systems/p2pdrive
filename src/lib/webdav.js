@@ -283,12 +283,11 @@ function makeHandler (drive, allowWrites, { verbose = false } = {}) {
         await write(Buffer.from(`\r\n--${boundary}\r\n` +
             `Content-Type: ${ctype}\r\n` +
             `Content-Range: bytes ${start}-${end}/${knownSize}\r\n\r\n`))
-        await new Promise((resolve, reject) => {
-          const rs = drive.createReadStream(keyVariant, { start, end, wait: true })
-          rs.on('error', reject)
-          rs.on('end', resolve)
-          rs.pipe(res, { end: false })
-        })
+        const rs = drive.createReadStream(keyVariant, { start, end, wait: true })
+        // Hyperdrive read streams are streamx streams: their pipe() has no
+        // { end: false } option and always ends the destination. Copy the
+        // chunks through write() so the response stays open for later parts.
+        for await (const chunk of rs) await write(chunk)
       }
       await write(Buffer.from(`\r\n--${boundary}--\r\n`))
       return res.end()
